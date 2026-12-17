@@ -69,6 +69,23 @@ export function lembretesPadrao(d: Demanda, temHora: boolean, insistente = false
   return out
 }
 
+/** Lembretes pedidos na frase ("avisar 3 dias antes…"), sempre com um no próprio horário. */
+export function lembretesPedidos(d: Demanda, temHora: boolean, minutosAntes: number[], insistente = false): Lembrete[] {
+  const ref = d.inicio ?? d.prazo
+  if (!ref) return []
+  const base = new Date(ref)
+  if (!temHora) base.setHours(9, 0, 0, 0) // dia inteiro: referência às 9h do dia
+  const agora = Date.now()
+  return [...new Set([...minutosAntes, 0])]
+    .map((min) => new Date(base.getTime() - min * 60_000))
+    .filter((q) => q.getTime() > agora)
+    .sort((a, b) => a.getTime() - b.getTime())
+    .map((q, i, arr) => ({
+      id: uid(), demanda_id: d.id, quando: q.toISOString(), insistente: insistente && i === arr.length - 1,
+      intervalo_min: 5, enviado_em: null, confirmado: false,
+    }))
+}
+
 export function StoreProvider({ children, session, local }: { children: ReactNode; session: Session | null; local: boolean }) {
   const modo: 'local' | 'nuvem' = !local && session ? 'nuvem' : 'local'
   const repo: Repo = modo === 'nuvem' ? repoNuvem : repoLocal
@@ -179,7 +196,8 @@ export function StoreProvider({ children, session, local }: { children: ReactNod
     })
     som('criar')
     await salvar(d)
-    const lems = lembretesPadrao(d, (p.data ? p.temHora : !!extra.inicio), p.insistente)
+    const temHora = p.data ? p.temHora : !!extra.inicio
+    const lems = p.avisos.length ? lembretesPedidos(d, temHora, p.avisos, p.insistente) : lembretesPadrao(d, temHora, p.insistente)
     if (lems.length) await definirLembretes(d.id, lems)
     return d
   }, [filtro, salvar, salvarProjeto, definirLembretes])

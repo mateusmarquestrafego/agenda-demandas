@@ -12,6 +12,8 @@ export interface Interpretado {
   temHora: boolean
   /** `até 18h` = prazo final, não um bloco na agenda */
   ehPrazo: boolean
+  /** lembretes pedidos na frase, em minutos antes (0 = na hora). Ex.: "avisar 3 dias antes, 1 dia antes" */
+  avisos: number[]
 }
 
 const DIAS: Record<string, number> = {
@@ -26,6 +28,25 @@ function tirar(texto: string, re: RegExp): [string, RegExpExecArray | null] {
   return [texto.slice(0, m.index) + ' ' + texto.slice(m.index + m[0].length), m]
 }
 
+const UNIDADE: [RegExp, number][] = [[/^min/i, 1], [/^h/i, 60], [/^dia/i, 1440], [/^semana/i, 10080]]
+const PALAVRA_NUM: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, 'três': 3, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7 }
+
+/** "3 dias antes, 2 e 1 dia antes, 30 min antes e na hora" -> [4320, 2880, 1440, 30, 0] */
+function lerAvisos(txt: string): number[] {
+  const out = new Set<number>()
+  if (/na\s+hora|no\s+hor[áa]rio|no\s+dia/i.test(txt)) out.add(0)
+  const toks = [...txt.matchAll(/(\d+|um|uma|dois|duas|tr[êe]s|quatro|cinco|seis|sete)(?:\s*(min(?:utos?)?|h(?:oras?)?|dias?|semanas?))?(?![\p{L}\d])/giu)]
+  let pendentes: number[] = []
+  for (const k of toks) {
+    const n = /^\d+$/.test(k[1]) ? Number(k[1]) : PALAVRA_NUM[k[1].toLowerCase()]
+    if (!k[2]) { pendentes.push(n); continue }
+    const fator = UNIDADE.find(([re]) => re.test(k[2]))![1]
+    for (const p of [...pendentes, n]) out.add(p * fator)
+    pendentes = []
+  }
+  return [...out].filter((x) => x >= 0 && x <= 60 * 24 * 60).sort((a, b) => b - a)
+}
+
 /**
  * Entende frases como:
  *  "Enviar relatório sexta 14h #trabalho !alta"
@@ -38,7 +59,7 @@ export function interpretar(entrada: string, agora = new Date()): Interpretado {
   let m: RegExpExecArray | null
   const r: Interpretado = {
     titulo: '', area: null, prioridade: null, importante: false, insistente: false,
-    projeto: null, data: null, temHora: false, ehPrazo: false,
+    projeto: null, data: null, temHora: false, ehPrazo: false, avisos: [],
   }
 
   // insistente: !!
@@ -65,6 +86,10 @@ export function interpretar(entrada: string, agora = new Date()): Interpretado {
     else r.projeto = tg[2]
   }
   t = t.replace(/(^|\s)#[\p{L}\d_-]+/gu, ' ')
+
+  // pedidos de aviso: "avisar 3 dias antes, 2 dias antes e 1 dia antes", "lembrar 1h antes e na hora"
+  ;[t, m] = tirar(t, /(?<![\p{L}\d])(?:me\s+)?(?:avis\p{L}*|lembr\p{L}*|alert\p{L}*|notific\p{L}*)(?:-me)?\s+(?:me\s+|com\s+|de\s+)?([^.;!\n]*?(?:antes|na\s+hora|no\s+hor[áa]rio|no\s+dia))(?=\s*(?:[.;!\n]|$))/iu)
+  if (m) r.avisos = lerAvisos(m[1])
 
   // ---------- datas relativas "daqui a N ..." / "em N ..." ----------
   ;[t, m] = tirar(t, new RegExp(`${W}(?:daqui a|daqui|em)\\s+(\\d+)\\s*(min|minutos?|h|horas?|dias?|semanas?)${E}`, 'iu'))
@@ -158,7 +183,7 @@ export function interpretar(entrada: string, agora = new Date()): Interpretado {
     .replace(/\s+/g, ' ')
     .replace(/\s+([,;:.!?])/g, '$1')
     .replace(/([,;:])(?:\s*[,;:])+/g, '$1')
-    .replace(/^[\s,;:.\-–]+|[\s,;:\-–]+$/g, '')
+    .replace(/^[\s,;:.\-–]+|[\s,;:.\-–]+$/g, '')
     .trim()
   if (r.titulo) r.titulo = r.titulo[0].toLocaleUpperCase('pt-BR') + r.titulo.slice(1)
   return r

@@ -8,6 +8,14 @@ import { AREA_INFO, PRIORIDADE_INFO, type Demanda } from '../lib/types'
 import { ehHoje, fimDoDia, rotuloData } from '../lib/datas'
 import { som } from '../lib/sons'
 
+function rotuloAntes(min: number) {
+  if (min === 0) return 'na hora'
+  if (min % 10080 === 0) return `${min / 10080} sem antes`
+  if (min % 1440 === 0) return `${min / 1440}d antes`
+  if (min % 60 === 0) return `${min / 60}h antes`
+  return `${min} min antes`
+}
+
 export default function QuickAdd({ extra, placeholder, autoFocus }: { extra?: Partial<Demanda>; placeholder?: string; autoFocus?: boolean }) {
   const { criarRapido, filtro, setFiltro } = useStore()
   const [txt, setTxt] = useState('')
@@ -38,7 +46,8 @@ export default function QuickAdd({ extra, placeholder, autoFocus }: { extra?: Pa
       setPulso((x) => x + 1)
       const ref = d.inicio ?? d.prazo
       const destino = !ref ? 'entrada' : ehHoje(d) || new Date(ref) < new Date() ? 'hoje' : 'proximos'
-      const nomes = { entrada: 'Entrada', hoje: 'Hoje', proximos: 'Próximos' } as const
+      const longe = !!ref && new Date(ref).getTime() - Date.now() > 14 * 86400_000
+      const nomes = { entrada: 'Entrada', hoje: 'Hoje', proximos: longe ? 'Próximos › Mais adiante' : 'Próximos' } as const
       const oculta = filtro !== 'todas' && filtro !== d.area
       toast.success(d.titulo, {
         description: (ref ? (d.inicio ? '📅 ' : '⏳ Prazo: ') + rotuloData(ref) + ' · ' : '') + 'em ' + nomes[destino] + (oculta ? ' · ' + AREA_INFO[d.area].label : ''),
@@ -71,6 +80,7 @@ export default function QuickAdd({ extra, placeholder, autoFocus }: { extra?: Pa
     if (p.projeto) chips.push({ k: 'j', icon: <Hash size={13} />, txt: p.projeto, cor: '#10b981' })
     if (p.importante) chips.push({ k: 'i', icon: <Star size={13} />, txt: 'Importante', cor: '#f59e0b' })
     if (p.insistente) chips.push({ k: 's', icon: <BellRing size={13} />, txt: 'Alerta insistente', cor: '#f43f5e' })
+    if (p.avisos.length) chips.push({ k: 'v', icon: <BellRing size={13} />, txt: 'Avisar ' + [...p.avisos, ...(p.avisos.includes(0) ? [] : [0])].map(rotuloAntes).join(', '), cor: '#0ea5e9' })
   }
 
   return (
