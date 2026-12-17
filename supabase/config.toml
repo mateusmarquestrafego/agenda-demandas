@@ -15,3 +15,7 @@ additional_redirect_urls = ["https://mateusmarquestrafego.github.io/agenda-deman
 [auth.email]
 enable_confirmations = false
 
+
+[functions.alertas-pc]
+verify_jwt = false
+

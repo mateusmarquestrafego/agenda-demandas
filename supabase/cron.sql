@@ -28,5 +28,6 @@ select cron.schedule(
   $$
   delete from cron.job_run_details where end_time < now() - interval '3 days';
   delete from net._http_response where created < now() - interval '1 day';
+  delete from public.avisos where criado_em < now() - interval '3 days';
   $$
 );

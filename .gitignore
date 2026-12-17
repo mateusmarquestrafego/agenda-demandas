@@ -7,3 +7,6 @@ dev-dist
 supabase/.temp
 supabase/functions/.env
 .DS_Store
+avisador/config.json
+avisador/estado.json
+avisador/*.log

@@ -58,6 +58,21 @@ async function enviar(subs: Sub[], carga: Record<string, unknown>) {
   return enviados
 }
 
+async function avisar(subs: Sub[], userId: string, c: Record<string, any>) {
+  await enviar(subs, c)
+  await registrar(userId, c)
+}
+
+/** Guarda o alerta para o avisador do Windows buscar. */
+async function registrar(userId: string, c: Record<string, any>) {
+  const { error } = await sb.from('avisos').insert({
+    user_id: userId, titulo: c.titulo, corpo: c.corpo ?? '',
+    demanda_id: c.demandaId ?? null, lembrete_id: c.lembreteId ?? null, token: c.token ?? null,
+    insistente: !!c.insistente,
+  })
+  if (error) console.error('avisos', error.message)
+}
+
 Deno.serve(async (req) => {
   if (req.headers.get('x-cron-secret') !== Deno.env.get('CRON_SECRET')) return new Response('proibido', { status: 401 })
   const agora = new Date()
@@ -95,11 +110,13 @@ Deno.serve(async (req) => {
     const ref = d.inicio ?? d.prazo
     const emoji = d.area === 'profissional' ? '💼' : '🏠'
     const tent = (l.tentativas ?? 0) + 1
-    await enviar(subsPor.get(l.user_id) ?? [], {
+    const carga = {
       titulo: l.insistente ? `🔔 ${d.titulo}` : d.titulo,
       corpo: `${emoji} ${ref ? horaLocal(ref, tz) : ''}${l.insistente && tent > 1 ? ` · lembrete ${tent}` : ''}`.trim(),
       lembreteId: l.id, demandaId: d.id, token: l.token, acaoUrl: ACAO_URL, insistente: l.insistente,
-    })
+    }
+    await enviar(subsPor.get(l.user_id) ?? [], carga)
+    await registrar(l.user_id, carga)
     await sb.from('lembretes').update({
       enviado_em: agora.toISOString(),
       tentativas: tent,
@@ -110,8 +127,7 @@ Deno.serve(async (req) => {
 
   // ---------------- Resumos diários ----------------
   for (const p of prefsPor.values()) {
-    const subs = subsPor.get(p.user_id)
-    if (!subs?.length) continue
+    const subs = subsPor.get(p.user_id) ?? []
     const { data: hoje, hora } = local(p.timezone)
     const manha = hora >= hm(p.resumo_manha) && hora < '12:00' && p.ultimo_resumo_manha !== hoje
     const noite = hora >= hm(p.resumo_noite) && p.ultimo_resumo_noite !== hoje
@@ -127,7 +143,7 @@ Deno.serve(async (req) => {
 
     if (manha) {
       const top = doDia.slice(0, 3).map((x) => `• ${x.titulo}`).join('\n')
-      await enviar(subs, {
+      await avisar(subs, p.user_id, {
         titulo: doDia.length ? `☀️ Bom dia! ${doDia.length} demanda${doDia.length > 1 ? 's' : ''} hoje` : '☀️ Bom dia! Agenda livre hoje',
         corpo: [top, atrasadas.length ? `⚠️ ${atrasadas.length} atrasada${atrasadas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('\n') || 'Que tal planejar seu dia?',
         tag: 'resumo-manha',
@@ -135,7 +151,7 @@ Deno.serve(async (req) => {
       await sb.from('preferencias').update({ ultimo_resumo_manha: hoje }).eq('user_id', p.user_id)
     }
     if (noite) {
-      await enviar(subs, {
+      await avisar(subs, p.user_id, {
         titulo: doDia.length ? `🌙 ${doDia.length} pendente${doDia.length > 1 ? 's' : ''} de hoje` : '🌙 Dia concluído! 🎉',
         corpo: doDia.length ? 'Toque para replanejar para amanhã.' : 'Você zerou as demandas de hoje. Descanse!',
         tag: 'resumo-noite',
