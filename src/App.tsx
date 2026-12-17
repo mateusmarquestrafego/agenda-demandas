@@ -12,6 +12,7 @@ import { novaDemanda } from './lib/types'
 import { transicaoPagina } from './components/ui'
 import { som } from './lib/sons'
 import Editor from './components/Editor'
+import AvisoAlertas from './components/AvisoAlertas'
 import Login from './views/Login'
 import Hoje from './views/Hoje'
 import Entrada from './views/Entrada'
@@ -151,6 +152,7 @@ function Casca() {
       {/* ---------- Conteúdo ---------- */}
       <main className="flex-1 min-w-0 px-4 md:px-8 pt-5 md:pt-8 pb-28 md:pb-10">
         <div className="max-w-6xl mx-auto">
+          {!s.carregando && <AvisoAlertas />}
           {s.carregando ? <Esqueleto /> : (
             <AnimatePresence mode="wait">
               <motion.div key={vista} {...transicaoPagina}>

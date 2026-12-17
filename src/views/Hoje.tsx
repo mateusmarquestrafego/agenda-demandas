@@ -25,7 +25,7 @@ export default function Hoje() {
 
   const total = hoje.length + feitasHoje.length
   const pct = total ? feitasHoje.length / total : 0
-  const nome = session?.user.user_metadata?.nome ?? session?.user.email?.split('@')[0]
+  const nome = (session?.user.user_metadata?.nome as string | undefined) ?? localStorage.getItem('fluxo:nome') ?? ''
 
   const trazerAtrasadas = () =>
     late.forEach((d) => salvar({ ...d, prazo: fimDoDia(new Date()).toISOString(), inicio: null }))

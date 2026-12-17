@@ -72,12 +72,12 @@ export default function Ajustes() {
           <div className="flex-1 min-w-0">
             <div className="font-bold">{modo === 'nuvem' ? 'Sincronizado na nuvem' : 'Somente neste aparelho'}</div>
             <div className="text-sm text-muted truncate">
-              {modo === 'nuvem' ? session?.user.email : supabaseConfigurado ? 'Entre com uma conta para sincronizar PC e celular.' : 'Configure o Supabase para sincronizar (veja o README).'}
+              {modo === 'nuvem' ? 'Conectado com seu código pessoal — PC e celular sincronizados.' : supabaseConfigurado ? 'Conecte com seu código para sincronizar e receber alertas com o app fechado.' : 'Configure o Supabase para sincronizar (veja o README).'}
             </div>
           </div>
           {(modo === 'nuvem' || supabaseConfigurado) && (
             <button onClick={sair} className="text-sm font-semibold inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-surface-2">
-              <LogOut size={16} /> {modo === 'nuvem' ? 'Sair' : 'Entrar'}
+              <LogOut size={16} /> {modo === 'nuvem' ? 'Desconectar' : 'Conectar'}
             </button>
           )}
         </div>

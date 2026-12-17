@@ -72,6 +72,12 @@ Abra http://localhost:5173. Sem o Supabase configurado, o app funciona no **modo
 
 O workflow **Manter Supabase ativo** faz uma consulta leve 2x por semana para o projeto grátis não ser pausado.
 
+## Acesso (uso pessoal, sem conta)
+
+Não há cadastro nem e-mail. Na primeira abertura você define um **código pessoal**; em cada aparelho novo (PC, celular) digite o mesmo código uma única vez e o app fica conectado. Depois do primeiro acesso, novos cadastros ficam bloqueados no Supabase, então só o seu código funciona.
+
+Esqueceu o código? Ele pode ser redefinido no painel do Supabase (*Authentication > Users*).
+
 ## Instalar como app
 
 - **Android / PC (Chrome, Edge):** menu do navegador → *Instalar app* (ou o botão em *Ajustes*).

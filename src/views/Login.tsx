@@ -1,42 +1,54 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { toast } from 'sonner'
-import { ArrowRight, HardDrive, Loader2 } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, HardDrive, KeyRound, Loader2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { som } from '../lib/sons'
+
+/**
+ * Uso pessoal: sem cadastro nem e-mail. Você define um código na primeira vez
+ * e digita uma única vez em cada aparelho — depois o app fica conectado.
+ * Por baixo, o código é a senha de um usuário fixo do Supabase.
+ */
+const DONO = import.meta.env.VITE_DONO_EMAIL as string || 'dono@fluxo-agenda.app'
 
 export default function Login({ usarLocal }: { usarLocal: () => void }) {
-  const [modo, setModo] = useState<'entrar' | 'criar'>('entrar')
-  const [email, setEmail] = useState('')
-  const [senha, setSenha] = useState('')
-  const [nome, setNome] = useState('')
+  const [codigo, setCodigo] = useState('')
+  const [ver, setVer] = useState(false)
   const [carregando, setCarregando] = useState(false)
+  const [erro, setErro] = useState('')
+  const [tremer, setTremer] = useState(0)
 
-  const enviar = async (e: React.FormEvent) => {
+  const entrar = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (codigo.length < 6) return falhar('O código precisa ter pelo menos 6 caracteres.')
     setCarregando(true)
+    setErro('')
     try {
-      if (modo === 'entrar') {
-        const { error } = await supabase!.auth.signInWithPassword({ email, password: senha })
-        if (error) throw error
-      } else {
-        const { data, error } = await supabase!.auth.signUp({
-          email, password: senha,
-          options: { data: { nome }, emailRedirectTo: location.origin + location.pathname },
-        })
-        if (error) throw error
-        if (!data.session) toast.success('Conta criada! Confirme pelo link enviado ao seu e-mail.', { duration: 10000 })
+      const r = await supabase!.auth.signInWithPassword({ email: DONO, password: codigo })
+      if (!r.error) { som('sucesso'); return }
+      if (r.error.code !== 'invalid_credentials') throw r.error
+      // Primeiro acesso: cria o usuário com este código
+      const c = await supabase!.auth.signUp({ email: DONO, password: codigo })
+      if (c.error) {
+        // cadastros bloqueados ou usuário já existe => o código está errado
+        if (['signup_disabled', 'user_already_exists', 'email_exists'].includes(c.error.code ?? '') || /already|disabled|not allowed/i.test(c.error.message))
+          return falhar('Código incorreto.')
+        throw c.error
       }
+      if (c.data.session) som('sucesso')
+      else falhar('Não foi possível criar o acesso. Tente de novo.')
     } catch (err: any) {
-      const msg = String(err?.message ?? err)
-      toast.error(msg.includes('Invalid login') ? 'E-mail ou senha incorretos' : msg)
+      falhar(err?.message ?? String(err))
     } finally {
       setCarregando(false)
     }
   }
 
-  const google = async () => {
-    const { error } = await supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } })
-    if (error) toast.error('Login com Google não está ativado no Supabase', { description: error.message })
+  function falhar(msg: string) {
+    som('erro')
+    setErro(msg)
+    setTremer((x) => x + 1)
+    setCarregando(false)
   }
 
   return (
@@ -48,41 +60,47 @@ export default function Login({ usarLocal }: { usarLocal: () => void }) {
           <svg viewBox="0 0 24 24" className="size-9"><motion.path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"
             initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 0.5, duration: 0.6 }} /></svg>
         </motion.div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Bem-vindo ao <span className="texto-gradiente">Fluxo</span></h1>
-        <p className="text-muted mt-1 mb-6">Demandas pessoais e profissionais, agenda e alertas num só lugar.</p>
+        <h1 className="text-3xl font-extrabold tracking-tight"><span className="texto-gradiente">Fluxo</span></h1>
+        <p className="text-muted mt-1 mb-6">
+          Digite seu <b className="text-ink">código pessoal</b>. Na primeira vez, o código que você digitar vira o seu código.
+          Depois, cada aparelho pede só uma vez.
+        </p>
 
-        <div className="relative grid grid-cols-2 bg-surface-2 rounded-xl p-1 mb-5 text-sm font-bold">
-          {(['entrar', 'criar'] as const).map((m) => (
-            <button key={m} onClick={() => setModo(m)} className="relative py-2 rounded-lg">
-              {modo === m && <motion.span layoutId="login-tab" className="absolute inset-0 bg-bg rounded-lg shadow-card" />}
-              <span className={`relative ${modo === m ? '' : 'text-muted'}`}>{m === 'entrar' ? 'Entrar' : 'Criar conta'}</span>
+        <form onSubmit={entrar}>
+          <motion.div key={tremer} animate={tremer ? { x: [0, -10, 10, -7, 7, -3, 0] } : undefined} transition={{ duration: 0.4 }}
+            className="relative">
+            <KeyRound size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              autoFocus
+              type={ver ? 'text' : 'password'}
+              autoComplete="current-password"
+              className="campo !pl-10 !pr-11 !py-3 text-lg tracking-wider"
+              placeholder="Seu código"
+              value={codigo}
+              onChange={(e) => { setCodigo(e.target.value); setErro('') }}
+            />
+            <button type="button" onClick={() => setVer(!ver)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink" aria-label="Mostrar código">
+              {ver ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
-          ))}
-        </div>
-
-        <form onSubmit={enviar} className="grid gap-3">
-          <AnimatePresence initial={false}>
-            {modo === 'criar' && (
-              <motion.input key="nome" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
-                className="campo" placeholder="Como quer ser chamado?" value={nome} onChange={(e) => setNome(e.target.value)} />
+          </motion.div>
+          <AnimatePresence>
+            {erro && (
+              <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+                className="text-sm text-rose-500 font-semibold mt-2">{erro}</motion.p>
             )}
           </AnimatePresence>
-          <input className="campo" type="email" required autoComplete="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className="campo" type="password" required minLength={6} autoComplete={modo === 'entrar' ? 'current-password' : 'new-password'}
-            placeholder="Senha (mín. 6 caracteres)" value={senha} onChange={(e) => setSenha(e.target.value)} />
-          <motion.button whileTap={{ scale: 0.97 }} disabled={carregando} className="btn-grad text-white font-bold rounded-xl py-3 mt-1 inline-flex justify-center items-center gap-2">
-            {carregando ? <Loader2 className="animate-spin" size={18} /> : <>{modo === 'entrar' ? 'Entrar' : 'Criar conta'} <ArrowRight size={18} /></>}
+          <motion.button whileTap={{ scale: 0.97 }} disabled={carregando}
+            className="w-full btn-grad text-white font-bold rounded-xl py-3 mt-4 inline-flex justify-center items-center gap-2">
+            {carregando ? <Loader2 className="animate-spin" size={18} /> : <>Entrar <ArrowRight size={18} /></>}
           </motion.button>
         </form>
 
-        <button onClick={google} className="w-full mt-3 rounded-xl py-3 font-bold border border-line hover:bg-surface-2 inline-flex justify-center items-center gap-2">
-          <svg viewBox="0 0 24 24" className="size-5"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.3 14.6 2.4 12 2.4 6.8 2.4 2.6 6.6 2.6 11.9S6.8 21.4 12 21.4c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"/></svg>
-          Continuar com Google
-        </button>
-
+        <p className="text-xs text-muted mt-4">
+          Guarde bem o código: é ele que protege suas demandas e libera os alertas no celular e no PC.
+        </p>
         <div className="flex items-center gap-3 my-5 text-xs text-muted"><span className="h-px flex-1 bg-line" />ou<span className="h-px flex-1 bg-line" /></div>
         <button onClick={usarLocal} className="w-full text-sm font-semibold text-muted hover:text-ink inline-flex justify-center items-center gap-2">
-          <HardDrive size={16} /> Usar sem conta (só neste aparelho)
+          <HardDrive size={16} /> Usar sem nuvem (sem alertas com o app fechado)
         </button>
       </motion.div>
     </div>
