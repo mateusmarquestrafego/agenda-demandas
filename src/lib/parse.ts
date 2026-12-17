@@ -1,0 +1,147 @@
+import { addDays, addMinutes, setHours, setMinutes, startOfDay } from 'date-fns'
+import type { Area, Prioridade } from './types'
+
+export interface Interpretado {
+  titulo: string
+  area: Area | null
+  prioridade: Prioridade | null
+  importante: boolean
+  insistente: boolean
+  projeto: string | null
+  data: Date | null
+  temHora: boolean
+}
+
+const DIAS: Record<string, number> = {
+  domingo: 0, segunda: 1, terca: 2, 'terça': 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6, 'sábado': 6,
+}
+const W = '(?<![\\p{L}\\d])' // início de palavra (unicode)
+const E = '(?![\\p{L}\\d])' // fim de palavra
+
+function tirar(texto: string, re: RegExp): [string, RegExpExecArray | null] {
+  const m = re.exec(texto)
+  if (!m) return [texto, null]
+  return [texto.slice(0, m.index) + ' ' + texto.slice(m.index + m[0].length), m]
+}
+
+/**
+ * Entende frases como:
+ *  "Enviar relatório sexta 14h #trabalho !alta"
+ *  "Dentista amanhã às 9:30 #pessoal !!"   (!! = alerta insistente)
+ *  "Pagar boleto dia 20 *"                 (* = importante)
+ *  "Ligar pro cliente daqui a 2 horas"
+ */
+export function interpretar(entrada: string, agora = new Date()): Interpretado {
+  let t = ` ${entrada} `
+  let m: RegExpExecArray | null
+  const r: Interpretado = {
+    titulo: '', area: null, prioridade: null, importante: false, insistente: false,
+    projeto: null, data: null, temHora: false,
+  }
+
+  // insistente: !!
+  ;[t, m] = tirar(t, /(^|\s)!!(?=\s)/u)
+  if (m) r.insistente = true
+
+  // prioridade
+  ;[t, m] = tirar(t, new RegExp(`(^|\\s)!(1|2|3|4|urgente|alta|m[eé]dia|baixa)${E}`, 'iu'))
+  if (m) {
+    const v = m[2].toLowerCase()
+    r.prioridade = (({ urgente: 1, alta: 2, media: 3, 'média': 3, baixa: 4 } as Record<string, Prioridade>)[v] ?? (Number(v) as Prioridade))
+  }
+
+  // importante: * isolado
+  ;[t, m] = tirar(t, /(^|\s)\*(?=\s)/u)
+  if (m) r.importante = true
+
+  // #tags → área ou projeto
+  const tags = [...t.matchAll(/(^|\s)#([\p{L}\d_-]+)/gu)]
+  for (const tg of tags) {
+    const nome = tg[2].toLowerCase()
+    if (['trabalho', 'profissional', 'work', 'job', 'empresa'].includes(nome)) r.area = 'profissional'
+    else if (['pessoal', 'casa', 'eu', 'vida'].includes(nome)) r.area = 'pessoal'
+    else r.projeto = tg[2]
+  }
+  t = t.replace(/(^|\s)#[\p{L}\d_-]+/gu, ' ')
+
+  // ---------- datas relativas "daqui a N ..." / "em N ..." ----------
+  ;[t, m] = tirar(t, new RegExp(`${W}(?:daqui a|daqui|em)\\s+(\\d+)\\s*(min|minutos?|h|horas?|dias?|semanas?)${E}`, 'iu'))
+  if (m) {
+    const n = Number(m[1])
+    const u = m[2].toLowerCase()
+    if (u.startsWith('min')) { r.data = addMinutes(agora, n); r.temHora = true }
+    else if (u.startsWith('h')) { r.data = addMinutes(agora, n * 60); r.temHora = true }
+    else if (u.startsWith('d')) r.data = addDays(startOfDay(agora), n)
+    else r.data = addDays(startOfDay(agora), n * 7)
+  }
+
+  // ---------- dia ----------
+  let dia: Date | null = null
+  if (!r.data) {
+    const hoje = startOfDay(agora)
+    ;[t, m] = tirar(t, new RegExp(`${W}depois de amanh[ãa]${E}`, 'iu'))
+    if (m) dia = addDays(hoje, 2)
+    if (!dia) { [t, m] = tirar(t, new RegExp(`${W}amanh[ãa]${E}`, 'iu')); if (m) dia = addDays(hoje, 1) }
+    if (!dia) { [t, m] = tirar(t, new RegExp(`${W}hoje${E}`, 'iu')); if (m) dia = hoje }
+    if (!dia) {
+      ;[t, m] = tirar(t, new RegExp(`${W}(?:(?:na|no)\\s+)?(?:pr[óo]xim[ao]\\s+)?(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)(?:-feira)?${E}`, 'iu'))
+      if (m) {
+        const alvo = DIAS[m[1].toLowerCase()] ?? DIAS[m[1].toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')]
+        let diff = (alvo - hoje.getDay() + 7) % 7
+        if (diff === 0) diff = 7
+        dia = addDays(hoje, diff)
+      }
+    }
+    if (!dia) {
+      ;[t, m] = tirar(t, new RegExp(`${W}(?:semana que vem|pr[óo]xima semana)${E}`, 'iu'))
+      if (m) dia = addDays(hoje, ((8 - hoje.getDay()) % 7) || 7) // próxima segunda
+    }
+    if (!dia) {
+      ;[t, m] = tirar(t, /(?<![\d/])(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?![\d/])/u)
+      if (m) {
+        let ano = m[3] ? Number(m[3]) : hoje.getFullYear()
+        if (ano < 100) ano += 2000
+        dia = new Date(ano, Number(m[2]) - 1, Number(m[1]))
+        if (!m[3] && dia < hoje) dia = new Date(ano + 1, Number(m[2]) - 1, Number(m[1]))
+      }
+    }
+    if (!dia) {
+      ;[t, m] = tirar(t, new RegExp(`${W}dia\\s+(\\d{1,2})${E}`, 'iu'))
+      if (m) {
+        const n = Number(m[1])
+        dia = new Date(hoje.getFullYear(), hoje.getMonth(), n)
+        if (dia < hoje) dia = new Date(hoje.getFullYear(), hoje.getMonth() + 1, n)
+      }
+    }
+  }
+
+  // ---------- hora ----------
+  let hora: [number, number] | null = null
+  if (!r.temHora) {
+    ;[t, m] = tirar(t, new RegExp(`${W}(?:[àa]s?\\s+)?(\\d{1,2})(?:h(\\d{2})?|:(\\d{2}))(?:hs?)?${E}`, 'iu'))
+    if (m) hora = [Number(m[1]), Number(m[2] ?? m[3] ?? 0)]
+    if (!hora) {
+      ;[t, m] = tirar(t, new RegExp(`${W}[àa]s\\s+(\\d{1,2})${E}`, 'iu'))
+      if (m) hora = [Number(m[1]), 0]
+    }
+    if (!hora) { [t, m] = tirar(t, new RegExp(`${W}(?:ao\\s+)?meio[- ]dia${E}`, 'iu')); if (m) hora = [12, 0] }
+    if (!hora) { [t, m] = tirar(t, new RegExp(`${W}(?:de|pela)\\s+manh[ãa]${E}`, 'iu')); if (m) hora = [9, 0] }
+    if (!hora) { [t, m] = tirar(t, new RegExp(`${W}(?:[àa]|de|pela)\\s+tarde${E}`, 'iu')); if (m) hora = [14, 0] }
+    if (!hora) { [t, m] = tirar(t, new RegExp(`${W}(?:[àa]|de|pela)\\s+noite${E}`, 'iu')); if (m) hora = [19, 0] }
+    if (hora && (hora[0] > 23 || hora[1] > 59)) hora = null
+  }
+
+  if (!r.data && (dia || hora)) {
+    let base = dia ?? startOfDay(agora)
+    if (hora) {
+      base = setMinutes(setHours(base, hora[0]), hora[1])
+      // "15h" sem dia e já passou → amanhã
+      if (!dia && base < agora) base = addDays(base, 1)
+      r.temHora = true
+    }
+    r.data = base
+  }
+
+  r.titulo = t.replace(/\s+/g, ' ').trim()
+  return r
+}

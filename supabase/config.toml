@@ -1,0 +1,7 @@
+project_id = "agenda-demandas"
+
+[functions.enviar-lembretes]
+verify_jwt = false
+
+[functions.acao-lembrete]
+verify_jwt = false
