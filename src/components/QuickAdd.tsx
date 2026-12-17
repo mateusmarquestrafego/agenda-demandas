@@ -5,11 +5,11 @@ import { toast } from 'sonner'
 import { interpretar } from '../lib/parse'
 import { useStore } from '../lib/store'
 import { AREA_INFO, PRIORIDADE_INFO, type Demanda } from '../lib/types'
-import { fimDoDia, rotuloData } from '../lib/datas'
+import { ehHoje, fimDoDia, rotuloData } from '../lib/datas'
 import { som } from '../lib/sons'
 
 export default function QuickAdd({ extra, placeholder, autoFocus }: { extra?: Partial<Demanda>; placeholder?: string; autoFocus?: boolean }) {
-  const { criarRapido, filtro } = useStore()
+  const { criarRapido, filtro, setFiltro } = useStore()
   const [txt, setTxt] = useState('')
   const [foco, setFoco] = useState(false)
   const [pulso, setPulso] = useState(0)
@@ -36,7 +36,21 @@ export default function QuickAdd({ extra, placeholder, autoFocus }: { extra?: Pa
     if (d) {
       setTxt('')
       setPulso((x) => x + 1)
-      toast.success('Demanda criada', { description: `${d.titulo}${d.prazo ? ' · ' + rotuloData(d.inicio ?? d.prazo) : ''}` })
+      const ref = d.inicio ?? d.prazo
+      const destino = !ref ? 'entrada' : ehHoje(d) || new Date(ref) < new Date() ? 'hoje' : 'proximos'
+      const nomes = { entrada: 'Entrada', hoje: 'Hoje', proximos: 'Próximos' } as const
+      const oculta = filtro !== 'todas' && filtro !== d.area
+      toast.success(d.titulo, {
+        description: (ref ? (d.inicio ? '📅 ' : '⏳ Prazo: ') + rotuloData(ref) + ' · ' : '') + 'em ' + nomes[destino] + (oculta ? ' · ' + AREA_INFO[d.area].label : ''),
+        duration: 6000,
+        action: {
+          label: 'Ver',
+          onClick: () => {
+            if (oculta) setFiltro('todas')
+            dispatchEvent(new CustomEvent('fluxo:ir', { detail: destino }))
+          },
+        },
+      })
     }
   }
 

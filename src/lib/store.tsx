@@ -175,11 +175,11 @@ export function StoreProvider({ children, session, local }: { children: ReactNod
       prioridade: p.prioridade ?? extra.prioridade ?? 4,
       importante: p.importante || !!extra.importante,
       prazo: p.data ? (p.temHora ? p.data : fimDoDia(p.data)).toISOString() : extra.prazo ?? null,
-      inicio: p.data && p.temHora ? p.data.toISOString() : extra.inicio ?? null,
+      inicio: p.data && p.temHora && !p.ehPrazo ? p.data.toISOString() : p.data ? null : extra.inicio ?? null,
     })
     som('criar')
     await salvar(d)
-    const lems = lembretesPadrao(d, p.temHora || !!extra.inicio, p.insistente)
+    const lems = lembretesPadrao(d, (p.data ? p.temHora : !!extra.inicio), p.insistente)
     if (lems.length) await definirLembretes(d.id, lems)
     return d
   }, [filtro, salvar, salvarProjeto, definirLembretes])

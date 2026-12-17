@@ -10,6 +10,8 @@ export interface Interpretado {
   projeto: string | null
   data: Date | null
   temHora: boolean
+  /** `até 18h` = prazo final, não um bloco na agenda */
+  ehPrazo: boolean
 }
 
 const DIAS: Record<string, number> = {
@@ -36,7 +38,7 @@ export function interpretar(entrada: string, agora = new Date()): Interpretado {
   let m: RegExpExecArray | null
   const r: Interpretado = {
     titulo: '', area: null, prioridade: null, importante: false, insistente: false,
-    projeto: null, data: null, temHora: false,
+    projeto: null, data: null, temHora: false, ehPrazo: false,
   }
 
   // insistente: !!
@@ -79,9 +81,11 @@ export function interpretar(entrada: string, agora = new Date()): Interpretado {
   let dia: Date | null = null
   if (!r.data) {
     const hoje = startOfDay(agora)
+    // De madrugada (antes das 4h), "amanhã" é o dia que começa depois de dormir = a data de hoje
+    const madrugada = agora.getHours() < 4
     ;[t, m] = tirar(t, new RegExp(`${W}depois de amanh[ãa]${E}`, 'iu'))
-    if (m) dia = addDays(hoje, 2)
-    if (!dia) { [t, m] = tirar(t, new RegExp(`${W}amanh[ãa]${E}`, 'iu')); if (m) dia = addDays(hoje, 1) }
+    if (m) dia = addDays(hoje, madrugada ? 1 : 2)
+    if (!dia) { [t, m] = tirar(t, new RegExp(`${W}amanh[ãa]${E}`, 'iu')); if (m) dia = addDays(hoje, madrugada ? 0 : 1) }
     if (!dia) { [t, m] = tirar(t, new RegExp(`${W}hoje${E}`, 'iu')); if (m) dia = hoje }
     if (!dia) {
       ;[t, m] = tirar(t, new RegExp(`${W}(?:(?:na|no)\\s+)?(?:pr[óo]xim[ao]\\s+)?(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado)(?:-feira)?${E}`, 'iu'))
@@ -142,6 +146,20 @@ export function interpretar(entrada: string, agora = new Date()): Interpretado {
     r.data = base
   }
 
-  r.titulo = t.replace(/\s+/g, ' ').trim()
+  if (r.data) {
+    // "até", "ate", "para", "pra" que ligavam o texto à data viram só sinal de prazo
+    const antes = t
+    t = t.replace(new RegExp(`${W}at[ée]${E}`, 'giu'), ' ')
+    if (t !== antes) r.ehPrazo = true
+    t = t.replace(/(?<![\p{L}\d])(?:para|pra|no|na|dia|de)(?=\s*(?:[,;:.\-–]|$))/giu, ' ')
+  }
+
+  r.titulo = t
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,;:.!?])/g, '$1')
+    .replace(/([,;:])(?:\s*[,;:])+/g, '$1')
+    .replace(/^[\s,;:.\-–]+|[\s,;:\-–]+$/g, '')
+    .trim()
+  if (r.titulo) r.titulo = r.titulo[0].toLocaleUpperCase('pt-BR') + r.titulo.slice(1)
   return r
 }

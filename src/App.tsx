@@ -88,6 +88,13 @@ function Casca() {
     scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  // outras partes do app pedem para trocar de tela (ex.: botão "Ver" ao criar)
+  useEffect(() => {
+    const h = (e: Event) => setVista((e as CustomEvent<Vista>).detail)
+    addEventListener('fluxo:ir', h)
+    return () => removeEventListener('fluxo:ir', h)
+  }, [])
+
   // atalhos 1-8 para trocar de tela
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
